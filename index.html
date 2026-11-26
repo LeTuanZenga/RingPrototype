@@ -605,7 +605,7 @@ function buildTri5() {
     name: 'Tri-Ring 5',
     shortName: 'Tri-5',
     badge: '12 Slots · 4 Colors · Match-3',
-    hint: 'Drag any ring to rotate & snap • Match 3 same-colored orbs on the golden center ring',
+    hint: 'Swipe up/down/left/right on any ring to rotate • Match 3 same-colored orbs on the golden center ring',
     colorCount: 4,
     orbsPerColor: 3,
     orbRadius: 0.36,
@@ -1928,7 +1928,50 @@ function pickRingOrCandidates(pt) {
     }
   }
 
+  // 4. Open interior of any outer ring (pick closest center)
+  let insideRingId = null;
+  let insideDist = Infinity;
+  for (const ring of currentMap.rings) {
+    const dist = Math.hypot(pt.x - ring.center.x, pt.y - ring.center.y);
+    if (dist < ring.radius && dist < insideDist) {
+      insideDist = dist;
+      insideRingId = ring.id;
+    }
+  }
+  if (insideRingId !== null) {
+    return { ringId: insideRingId, candidates: [insideRingId], anchorPt: pt };
+  }
+
   return null;
+}
+
+function resolveCardinalSpinSign(ring, startPt, axis) {
+  const rx = startPt.x - ring.center.x;
+  const ry = startPt.y - ring.center.y;
+  const deadzone = ring.radius * 0.22;
+
+  if (axis === 'x') {
+    // Upper half: drag right -> CW (-1), drag left -> CCW (+1)
+    // Lower half: drag right -> CCW (+1), drag left -> CW (-1)
+    // Center band fallback: drag right -> CW (-1), drag left -> CCW (+1)
+    if (Math.abs(ry) > deadzone) {
+      return ry > 0 ? -1 : 1;
+    }
+    return -1;
+  }
+
+  // axis === 'y'
+  // Right half: drag up -> CCW (+1), drag down -> CW (-1)
+  // Left half: drag up -> CW (-1), drag down -> CCW (+1)
+  // Center band fallback: drag up -> CCW (+1), drag down -> CW (-1)
+  if (Math.abs(rx) > deadzone) {
+    return rx > 0 ? 1 : -1;
+  }
+  return 1;
+}
+
+function getLinearDragPerStep(ring) {
+  return Math.max(0.85, Math.min(1.5, ring.radius * ring.stepRad * 0.55));
 }
 
 function positionRingOrbsAtAngle(ringId, deltaRad, liftZ = 0.12) {
@@ -1948,12 +1991,6 @@ function positionRingOrbsAtAngle(ringId, deltaRad, liftZ = 0.12) {
       0.12 + liftZ
     );
   }
-}
-
-function normalizeDeltaAngle(a) {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
 }
 
 let hoveredRingId = null;
@@ -2040,21 +2077,16 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   renderer.domElement.setPointerCapture(e.pointerId);
   container.classList.add('dragging');
 
-  const initialAngle =
-    pick.ringId !== null
-      ? Math.atan2(
-          pt.y - currentMap.rings[pick.ringId].center.y,
-          pt.x - currentMap.rings[pick.ringId].center.x
-        )
-      : 0;
-
   dragState = {
     pointerId: e.pointerId,
     button: e.button,
     ringId: pick.ringId,
     candidates: pick.candidates,
     startPt: pt,
-    lastAngle: initialAngle,
+    lastPt: pt,
+    axis: null, // 'x' (left/right) or 'y' (up/down)
+    spinSign: 1,
+    perpAccum: 0,
     totalAngle: 0,
     lastStepRounded: 0,
     movedDist: 0,
@@ -2078,40 +2110,74 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const dy = pt.y - dragState.startPt.y;
   dragState.movedDist = Math.hypot(dx, dy);
 
-  if (dragState.ringId === null) {
-    if (dragState.movedDist < 0.13) return;
-    const dragDirX = dx / dragState.movedDist;
-    const dragDirY = dy / dragState.movedDist;
+  // Detect initial 4-direction drag axis (up/down/left/right) once past small deadzone
+  if (dragState.axis === null) {
+    if (dragState.movedDist < 0.12) return;
 
-    let bestId = dragState.candidates[0];
-    let bestAlign = -1;
-    for (const cid of dragState.candidates) {
-      const r = currentMap.rings[cid];
-      const rx = dragState.startPt.x - r.center.x;
-      const ry = dragState.startPt.y - r.center.y;
-      const rLen = Math.hypot(rx, ry) || 1;
-      const tx = -ry / rLen;
-      const ty = rx / rLen;
-      const align = Math.abs(dragDirX * tx + dragDirY * ty);
-      if (align > bestAlign) {
-        bestAlign = align;
-        bestId = cid;
+    const isHorizontal = Math.abs(dx) >= Math.abs(dy);
+    dragState.axis = isHorizontal ? 'x' : 'y';
+
+    const cardinalDirX = isHorizontal ? Math.sign(dx) : 0;
+    const cardinalDirY = isHorizontal ? 0 : Math.sign(dy);
+
+    if (dragState.ringId === null) {
+      const rawDirX = dx / dragState.movedDist;
+      const rawDirY = dy / dragState.movedDist;
+
+      let bestId = dragState.candidates[0];
+      let bestScore = -1;
+      for (const cid of dragState.candidates) {
+        const r = currentMap.rings[cid];
+        const rx = dragState.startPt.x - r.center.x;
+        const ry = dragState.startPt.y - r.center.y;
+        const rLen = Math.hypot(rx, ry) || 1;
+        const tx = -ry / rLen;
+        const ty = rx / rLen;
+        const cardinalAlign = Math.abs(cardinalDirX * tx + cardinalDirY * ty);
+        const rawAlign = Math.abs(rawDirX * tx + rawDirY * ty);
+        const score = cardinalAlign + 0.05 * rawAlign;
+        if (score > bestScore) {
+          bestScore = score;
+          bestId = cid;
+        }
+      }
+      dragState.ringId = bestId;
+    }
+
+    const lockedRing = currentMap.rings[dragState.ringId];
+    dragState.spinSign = resolveCardinalSpinSign(lockedRing, dragState.startPt, dragState.axis);
+    const dragPerStep = getLinearDragPerStep(lockedRing);
+    const initialDelta = isHorizontal ? dx : dy;
+    dragState.totalAngle = (initialDelta / dragPerStep) * lockedRing.stepRad * dragState.spinSign;
+    dragState.lastPt = pt;
+    dragState.perpAccum = 0;
+  } else {
+    const ring = currentMap.rings[dragState.ringId];
+    const stepDx = pt.x - dragState.lastPt.x;
+    const stepDy = pt.y - dragState.lastPt.y;
+    dragState.lastPt = pt;
+
+    const dragPerStep = getLinearDragPerStep(ring);
+    const primaryStep = dragState.axis === 'x' ? stepDx : stepDy;
+    const perpStep = dragState.axis === 'x' ? stepDy : stepDx;
+
+    if (Math.abs(primaryStep) >= Math.abs(perpStep)) {
+      dragState.perpAccum = 0;
+      dragState.totalAngle += (primaryStep / dragPerStep) * ring.stepRad * dragState.spinSign;
+    } else {
+      dragState.perpAccum += perpStep;
+      // Smoothly switch between horizontal and vertical drag while holding pointer
+      if (Math.abs(dragState.perpAccum) >= 0.06) {
+        const nextAxis = dragState.axis === 'x' ? 'y' : 'x';
+        dragState.axis = nextAxis;
+        dragState.spinSign = resolveCardinalSpinSign(ring, pt, nextAxis);
+        dragState.totalAngle += (dragState.perpAccum / dragPerStep) * ring.stepRad * dragState.spinSign;
+        dragState.perpAccum = 0;
       }
     }
-    dragState.ringId = bestId;
-    const ring = currentMap.rings[bestId];
-    dragState.lastAngle = Math.atan2(
-      dragState.startPt.y - ring.center.y,
-      dragState.startPt.x - ring.center.x
-    );
   }
 
   const ring = currentMap.rings[dragState.ringId];
-  const curAngle = Math.atan2(pt.y - ring.center.y, pt.x - ring.center.x);
-  const delta = normalizeDeltaAngle(curAngle - dragState.lastAngle);
-  dragState.lastAngle = curAngle;
-  dragState.totalAngle += delta;
-
   positionRingOrbsAtAngle(dragState.ringId, dragState.totalAngle, 0.14);
 
   const stepRounded = Math.round(dragState.totalAngle / ring.stepRad);
@@ -2141,12 +2207,18 @@ function handlePointerEnd(e) {
   }
 
   const ring = currentMap.rings[ringId];
-  const wasQuickTap = state.movedDist < 0.15 && Math.abs(state.totalAngle) < 0.12;
-  const steps = wasQuickTap
-    ? state.button === 2
-      ? 1
-      : -1
-    : Math.round(state.totalAngle / ring.stepRad);
+  const wasQuickTap = state.movedDist < 0.15 && state.axis === null;
+  let steps;
+  if (wasQuickTap) {
+    steps = state.button === 2 ? 1 : -1;
+  } else {
+    const rawSteps = state.totalAngle / ring.stepRad;
+    steps = Math.round(rawSteps);
+    // Short intentional 4-direction swipe still advances 1 step
+    if (steps === 0 && Math.abs(state.totalAngle) >= ring.stepRad * 0.18) {
+      steps = Math.sign(state.totalAngle);
+    }
+  }
 
   startSnapAnimation(ringId, state.totalAngle, steps);
 }

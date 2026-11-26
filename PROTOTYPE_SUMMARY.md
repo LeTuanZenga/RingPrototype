@@ -9,7 +9,7 @@ Tài liệu tổng hợp thiết kế, hình học, kiến trúc kỹ thuật v�
 - **Thể loại:** Casual / Hybrid-Casual Geometric Puzzle.
 - **Bàn chơi cốt lõi:** Gồm các vòng tròn chứa các viên bi màu cách đều nhau, giao hoặc tiếp xúc với **vòng tròn vàng ở tâm** (Clear Zone).
 - **Thao tác điều khiển:**
-  - **Kéo xoay (Drag & Snap):** Kéo trực tiếp dọc theo bất kỳ vòng tròn nào (vòng ngoài lẫn vòng tâm); bi trượt theo vòng theo thời gian thực và tự động **snap** về nấc góc gần nhất khi thả tay. Khi kéo từ giao điểm chung của nhiều vòng, hệ thống tự nhận diện vòng dựa theo vector tiếp tuyến của hướng kéo.
+  - **Kéo 4 hướng (4-Direction Drag & Snap):** Kéo thẳng theo 4 hướng **lên / xuống / trái / phải** trên bất kỳ vòng tròn nào (vòng ngoài lẫn vòng tâm); bi trượt xoay theo thời gian thực và tự động **snap** về nấc góc gần nhất khi thả tay (hỗ trợ cả vuốt ngắn để xoay nhanh 1 nấc). Khi kéo từ giao điểm chung của nhiều vòng, hệ thống tự nhận diện vòng khớp với hướng kéo 4 chiều.
   - **Xoay nhanh từng nấc (Quick Tap/Click):** Click chuột trái (CW) hoặc chuột phải (CCW) vào vòng để xoay 1 nấc.
   - **Phím tắt:** `Z` (Undo), `R` (Restart Level).
 - **Luật Clear & Điều kiện thắng:**
