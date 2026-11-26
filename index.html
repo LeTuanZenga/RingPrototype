@@ -1,0 +1,2280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TriRing Match — Multi-Map Three.js Prototype</title>
+  <style>
+:root {
+  --bg-top: #101829;
+  --bg-center: #19243b;
+  --bg-bottom: #0b101d;
+  --hud-bg: rgba(15, 22, 38, 0.72);
+  --hud-border: rgba(255, 255, 255, 0.08);
+  --text-main: #e7eefc;
+  --text-muted: #93a4c4;
+  --gold: #ffe08a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  color: var(--text-main);
+  background: radial-gradient(circle at 50% 50%, var(--bg-center) 0%, var(--bg-top) 52%, var(--bg-bottom) 100%);
+  touch-action: none;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#canvas-container.dragging {
+  cursor: grabbing;
+}
+
+/* Top HUD */
+.hud-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  padding: 0 22px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  background: linear-gradient(180deg, rgba(16, 24, 40, 0.88) 0%, rgba(16, 24, 40, 0.52) 100%);
+  border-bottom: 1px solid var(--hud-border);
+  backdrop-filter: blur(10px);
+  z-index: 12;
+  pointer-events: none;
+}
+
+.hud-left {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-center {
+  justify-self: center;
+}
+
+.hud-right {
+  justify-self: end;
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.hud-label {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  color: rgba(231, 238, 252, 0.9);
+  text-transform: uppercase;
+}
+
+.hud-label strong {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.map-badge {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 224, 138, 0.85);
+  background: rgba(255, 224, 138, 0.1);
+  border: 1px solid rgba(255, 224, 138, 0.25);
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.16), rgba(30, 42, 66, 0.65));
+  color: #e9f1ff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.2s ease, opacity 0.2s ease, background 0.2s ease;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.icon-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  border-color: rgba(255, 255, 255, 0.42);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.24), rgba(40, 56, 86, 0.78));
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Map Selector Bar */
+.map-selector {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: rgba(13, 20, 36, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  z-index: 11;
+  max-width: 96vw;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.map-selector::-webkit-scrollbar {
+  display: none;
+}
+
+.map-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.map-tab:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.map-tab.active {
+  color: #151b28;
+  background: linear-gradient(135deg, #ffe28a, #f5b034);
+  border-color: rgba(255, 232, 160, 0.6);
+  box-shadow: 0 0 16px rgba(255, 205, 86, 0.32);
+}
+
+/* Subtle Hint Banner */
+.hint-banner {
+  position: fixed;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 9;
+  transition: opacity 0.45s ease;
+}
+
+.hint-banner.fade-out {
+  opacity: 0;
+}
+
+/* Bottom HUD */
+.hud-bottom {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(0deg, rgba(12, 18, 32, 0.88) 0%, rgba(12, 18, 32, 0.35) 100%);
+  border-top: 1px solid var(--hud-border);
+  backdrop-filter: blur(8px);
+  z-index: 10;
+  pointer-events: none;
+}
+
+.color-pips {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.pip {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  position: relative;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease, filter 0.35s ease;
+}
+
+.pip[data-color="0"] {
+  background: #f02857;
+  box-shadow: 0 0 14px rgba(240, 40, 87, 0.85);
+}
+
+.pip[data-color="1"] {
+  background: #17b8ff;
+  box-shadow: 0 0 14px rgba(23, 184, 255, 0.85);
+}
+
+.pip[data-color="2"] {
+  background: #ffbe26;
+  box-shadow: 0 0 14px rgba(255, 190, 38, 0.85);
+}
+
+.pip[data-color="3"] {
+  background: #1fd168;
+  box-shadow: 0 0 14px rgba(31, 209, 104, 0.85);
+}
+
+.pip[data-color="4"] {
+  background: #a855f7;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.85);
+}
+
+.pip[data-color="5"] {
+  background: #ff6b2b;
+  box-shadow: 0 0 14px rgba(255, 107, 43, 0.85);
+}
+
+.pip.cleared {
+  opacity: 0.22;
+  transform: scale(0.75);
+  box-shadow: none;
+  filter: grayscale(0.4);
+}
+
+/* Victory Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 11, 20, 0.72);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  z-index: 30;
+  opacity: 1;
+  transition: opacity 0.28s ease;
+}
+
+.modal-overlay.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.modal-card {
+  width: min(340px, 88vw);
+  padding: 28px 24px 24px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, rgba(28, 39, 64, 0.96), rgba(14, 20, 36, 0.98));
+  border: 1px solid rgba(255, 224, 138, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 215, 110, 0.12);
+  text-align: center;
+}
+
+.modal-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 224, 138, 0.16);
+  border: 1px solid rgba(255, 224, 138, 0.45);
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  margin-bottom: 12px;
+}
+
+.modal-title {
+  font-size: 23px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 8px;
+}
+
+.modal-subtitle {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-bottom: 22px;
+}
+
+.modal-subtitle strong {
+  color: #ffffff;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-primary,
+.btn-secondary {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  border: none;
+  transition: transform 0.12s ease, filter 0.18s ease;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #ffd875, #f5a623);
+  color: #161b26;
+  box-shadow: 0 6px 20px rgba(245, 166, 35, 0.35);
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e7eefc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.btn-primary:hover,
+.btn-secondary:hover {
+  filter: brightness(1.08);
+}
+
+.btn-primary:active,
+.btn-secondary:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 640px) {
+  .hud-top {
+    height: 58px;
+    padding: 0 12px;
+  }
+
+  .hud-label {
+    font-size: 13px;
+    letter-spacing: 0.08em;
+  }
+
+  .map-badge {
+    display: none;
+  }
+
+  .map-selector {
+    top: 64px;
+    gap: 4px;
+    padding: 4px 5px;
+  }
+
+  .map-tab {
+    font-size: 11px;
+    padding: 5px 10px;
+  }
+
+  .hint-banner {
+    bottom: 74px;
+    font-size: 11px;
+    max-width: 92vw;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD -->
+  <header class="hud-top">
+    <div class="hud-left">
+      <span class="hud-label" id="level-label">LEVEL 1</span>
+      <span class="map-badge" id="map-badge">12 Slots · Match-3</span>
+    </div>
+    <div class="hud-center">
+      <span class="hud-label">MOVES: <strong id="moves-count">0</strong></span>
+    </div>
+    <div class="hud-right">
+      <button class="icon-btn" id="btn-undo" title="Undo (Z)" aria-label="Undo" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 14L4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+      </button>
+      <button class="icon-btn" id="btn-restart" title="Restart Level (R)" aria-label="Restart">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+          <polyline points="21 3 21 9 15 9" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Map Selector Bar -->
+  <nav class="map-selector" id="map-selector" aria-label="Map Selector"></nav>
+
+  <!-- Subtle Gameplay Hint -->
+  <div class="hint-banner" id="hint-banner"></div>
+
+  <!-- Bottom HUD: Dynamic Color Target Pips -->
+  <footer class="hud-bottom">
+    <div class="color-pips" id="color-pips" aria-label="Remaining colors to clear"></div>
+  </footer>
+
+  <!-- Victory Modal -->
+  <div class="modal-overlay hidden" id="win-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-badge">CLEAR!</div>
+      <h2 class="modal-title" id="win-title">Level 1 Complete</h2>
+      <p class="modal-subtitle" id="win-subtitle">All orbs cleared in <strong id="win-moves">0</strong> moves.</p>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="btn-replay">Replay</button>
+        <button class="btn-primary" id="btn-next-level">Next Level</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ==========================================================================
+// MODULE: maps.js
+// ==========================================================================
+/**
+ * Mathematical map topology definitions for all 6 Rotating-Rings Match maps.
+ * Every map guarantees exact geometric alignment at shared intersections and
+ * valid orb counts divisible by the map's clear size.
+ */
+
+const DEG2RAD = Math.PI / 180;
+const SQRT3 = Math.sqrt(3);
+
+const ORB_COLORS = [
+  { id: 0, name: 'Ruby Red', hex: 0xec1f52, emissive: 0x55081d, css: '#ec1f52' },
+  { id: 1, name: 'Cyan Blue', hex: 0x16b8ff, emissive: 0x064466, css: '#16b8ff' },
+  { id: 2, name: 'Amber Gold', hex: 0xffb81c, emissive: 0x5c3a04, css: '#ffb81c' },
+  { id: 3, name: 'Emerald Green', hex: 0x1cc964, emissive: 0x064720, css: '#1cc964' },
+  { id: 4, name: 'Royal Violet', hex: 0xa855f7, emissive: 0x3b1266, css: '#a855f7' },
+  { id: 5, name: 'Coral Orange', hex: 0xff6b2b, emissive: 0x5e2006, css: '#ff6b2b' },
+];
+
+function polar(cx, cy, r, angleDeg) {
+  const rad = angleDeg * DEG2RAD;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  };
+}
+
+/**
+ * Helper: builds unique deduplicated slot positions from ring definitions
+ * so shared intersection points automatically map to the exact same slot index.
+ */
+function compileMap(spec) {
+  const slotPositions = [];
+  const EPS = 1e-3;
+
+  function findOrAddSlot(pt) {
+    for (let i = 0; i < slotPositions.length; i++) {
+      if (Math.hypot(slotPositions[i].x - pt.x, slotPositions[i].y - pt.y) < EPS) {
+        return i;
+      }
+    }
+    slotPositions.push({ x: pt.x, y: pt.y });
+    return slotPositions.length - 1;
+  }
+
+  // First register center/clear-zone rings so their slots get low indices
+  const orderedRaw = [...spec.rawRings];
+  const rings = orderedRaw.map((r, id) => {
+    const slots = r.slotAnglesDeg.map((deg) =>
+      findOrAddSlot(polar(r.center.x, r.center.y, r.radius, deg))
+    );
+    const stepDeg = 360 / r.slotAnglesDeg.length;
+    return {
+      id,
+      name: r.name,
+      isCenter: Boolean(r.isCenter),
+      isSecondaryRing: Boolean(r.isSecondaryRing),
+      center: r.center,
+      radius: r.radius,
+      tubeRadius: r.tubeRadius ?? (r.isCenter ? 0.068 : 0.058),
+      stepDeg,
+      stepRad: stepDeg * DEG2RAD,
+      slots,
+      slotAnglesDeg: r.slotAnglesDeg,
+    };
+  });
+
+  // Compute bounding box for automatic camera framing
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const r of rings) {
+    minX = Math.min(minX, r.center.x - r.radius);
+    maxX = Math.max(maxX, r.center.x + r.radius);
+    minY = Math.min(minY, r.center.y - r.radius);
+    maxY = Math.max(maxY, r.center.y + r.radius);
+  }
+
+  const clearZones = spec.buildClearZones(rings, slotPositions, findOrAddSlot);
+  const emptyStartSlots = spec.getEmptyStartSlots
+    ? spec.getEmptyStartSlots(rings, slotPositions, findOrAddSlot)
+    : [];
+
+  return {
+    id: spec.id,
+    name: spec.name,
+    shortName: spec.shortName,
+    badge: spec.badge,
+    hint: spec.hint,
+    colorCount: spec.colorCount,
+    orbsPerColor: spec.orbsPerColor,
+    orbRadius: spec.orbRadius ?? 0.35,
+    rings,
+    slotPositions,
+    numSlots: slotPositions.length,
+    clearZones,
+    emptyStartSlots,
+    bounds: {
+      centerX: (minX + maxX) / 2,
+      centerY: (minY + maxY) / 2,
+      halfWidth: (maxX - minX) / 2,
+      halfHeight: (maxY - minY) / 2,
+    },
+    hasTutorialArrow: Boolean(spec.hasTutorialArrow),
+    level1Layout: spec.level1Layout ?? null,
+  };
+}
+
+// ============================================================================
+// 1. Tri-Ring 5 (Classic 12 slots · 4 Colors · Match-3)
+// ============================================================================
+function buildTri5() {
+  const R = 2.05;
+  const D = R * (Math.cos(36 * DEG2RAD) + Math.sin(36 * DEG2RAD) / SQRT3);
+  const rc = (2 * R * Math.sin(36 * DEG2RAD)) / SQRT3;
+
+  return compileMap({
+    id: 'tri5',
+    name: 'Tri-Ring 5',
+    shortName: 'Tri-5',
+    badge: '12 Slots · 4 Colors · Match-3',
+    hint: 'Drag any ring to rotate & snap • Match 3 same-colored orbs on the golden center ring',
+    colorCount: 4,
+    orbsPerColor: 3,
+    orbRadius: 0.36,
+    hasTutorialArrow: true,
+    rawRings: [
+      {
+        name: 'Center Ring',
+        isCenter: true,
+        center: { x: 0, y: 0 },
+        radius: rc,
+        slotAnglesDeg: [150, 270, 30], // slots 0, 1, 2
+      },
+      {
+        name: 'Top Ring',
+        center: polar(0, 0, D, 90),
+        radius: R,
+        slotAnglesDeg: [90, 162, 234, 306, 18],
+      },
+      {
+        name: 'Bottom-Left Ring',
+        center: polar(0, 0, D, 210),
+        radius: R,
+        slotAnglesDeg: [210, 282, 354, 66, 138],
+      },
+      {
+        name: 'Bottom-Right Ring',
+        center: polar(0, 0, D, 330),
+        radius: R,
+        slotAnglesDeg: [330, 42, 114, 186, 258],
+      },
+    ],
+    buildClearZones: (rings) => [{ ringId: 0, slots: rings[0].slots, mode: 'all' }],
+    // Slot indices: 0(TL), 1(B), 2(TR), 3(Top), 4(Top-UL), 5(Top-UR), 6(BL-LL), 7(BL-B), 8(BL-UL), 9(BR-LR), 10(BR-UR), 11(BR-B)
+    level1Layout: [1, 2, 1, 0, 3, 2, 2, 3, 0, 0, 1, 3],
+  });
+}
+
+// ============================================================================
+// 2. Tri-Ring 6 (Tangent Triangle · 15 slots · 5 Colors · Match-3)
+// ============================================================================
+function buildTri6() {
+  const R = 1.95;
+  const D = (2 * R) / SQRT3; // Exact tangent distance (center-to-center = 2R)
+  const rc = R / SQRT3;
+
+  return compileMap({
+    id: 'tri6',
+    name: 'Tri-Ring 6',
+    shortName: 'Tri-6',
+    badge: '15 Slots · 5 Colors · Match-3',
+    hint: '6 stops per large ring (60°) • Clear all 5 colors on the golden center ring',
+    colorCount: 5,
+    orbsPerColor: 3,
+    orbRadius: 0.34,
+    rawRings: [
+      {
+        name: 'Center Ring',
+        isCenter: true,
+        center: { x: 0, y: 0 },
+        radius: rc,
+        slotAnglesDeg: [150, 270, 30],
+      },
+      {
+        name: 'Top Ring',
+        center: polar(0, 0, D, 90),
+        radius: R,
+        slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+      },
+      {
+        name: 'Bottom-Left Ring',
+        center: polar(0, 0, D, 210),
+        radius: R,
+        slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+      },
+      {
+        name: 'Bottom-Right Ring',
+        center: polar(0, 0, D, 330),
+        radius: R,
+        slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+      },
+    ],
+    buildClearZones: (rings) => [{ ringId: 0, slots: rings[0].slots, mode: 'all' }],
+  });
+}
+
+// ============================================================================
+// 3. Twin Core (Diamond 4 Rings + 2 Golden Cores · 19 slots, 18 orbs · Match-3)
+// ============================================================================
+function buildTwinCore() {
+  const R = 1.62;
+  const rc = R / SQRT3;
+  const coreY = R / SQRT3;
+
+  return compileMap({
+    id: 'twin',
+    name: 'Twin Core',
+    shortName: 'Twin Core',
+    badge: '18 Orbs · 2 Cores · Match-3',
+    hint: 'Two golden clear zones! Center hub starts empty for bridging orbs between cores',
+    colorCount: 6,
+    orbsPerColor: 3,
+    orbRadius: 0.30,
+    rawRings: [
+      {
+        name: 'Upper Core',
+        isCenter: true,
+        center: { x: 0, y: coreY },
+        radius: rc,
+        tubeRadius: 0.062,
+        slotAnglesDeg: [150, 270, 30],
+      },
+      {
+        name: 'Lower Core',
+        isCenter: true,
+        center: { x: 0, y: -coreY },
+        radius: rc,
+        tubeRadius: 0.062,
+        slotAnglesDeg: [90, 210, 330],
+      },
+      {
+        name: 'Top Ring',
+        center: { x: 0, y: R * SQRT3 },
+        radius: R,
+        tubeRadius: 0.052,
+        slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+      },
+      {
+        name: 'Bottom Ring',
+        center: { x: 0, y: -R * SQRT3 },
+        radius: R,
+        tubeRadius: 0.052,
+        slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+      },
+      {
+        name: 'Left Ring',
+        center: { x: -R, y: 0 },
+        radius: R,
+        tubeRadius: 0.052,
+        slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+      },
+      {
+        name: 'Right Ring',
+        center: { x: R, y: 0 },
+        radius: R,
+        tubeRadius: 0.052,
+        slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+      },
+    ],
+    buildClearZones: (rings) => [
+      { ringId: 0, slots: rings[0].slots, mode: 'all' },
+      { ringId: 1, slots: rings[1].slots, mode: 'all' },
+    ],
+    // Exact center hub (0, 0) starts empty so 18 remaining slots hold 6 colors × 3 orbs
+    getEmptyStartSlots: (_rings, _positions, findSlot) => [findSlot({ x: 0, y: 0 })],
+  });
+}
+
+// ============================================================================
+// 4. Quad-Core (4 Large Rings in Square + 1 Golden Core · 16 slots · Match-4)
+// ============================================================================
+function buildQuad4() {
+  const R = 1.78;
+  const D = Math.SQRT2 * R * Math.cos(9 * DEG2RAD);
+  const rc = R * (Math.cos(9 * DEG2RAD) - Math.sin(9 * DEG2RAD));
+
+  return compileMap({
+    id: 'quad4',
+    name: 'Quad-Core',
+    shortName: 'Quad-4',
+    badge: '16 Slots · 4 Colors · Match-4',
+    hint: 'Match ALL 4 same-colored orbs on the golden center ring to clear!',
+    colorCount: 4,
+    orbsPerColor: 4,
+    orbRadius: 0.33,
+    rawRings: [
+      {
+        name: 'Center Ring',
+        isCenter: true,
+        center: { x: 0, y: 0 },
+        radius: rc,
+        slotAnglesDeg: [0, 90, 180, 270],
+      },
+      {
+        name: 'Top-Right Ring',
+        center: polar(0, 0, D, 45),
+        radius: R,
+        slotAnglesDeg: [45, 117, 189, 261, 333],
+      },
+      {
+        name: 'Top-Left Ring',
+        center: polar(0, 0, D, 135),
+        radius: R,
+        slotAnglesDeg: [135, 207, 279, 351, 63],
+      },
+      {
+        name: 'Bottom-Left Ring',
+        center: polar(0, 0, D, 225),
+        radius: R,
+        slotAnglesDeg: [225, 297, 9, 81, 153],
+      },
+      {
+        name: 'Bottom-Right Ring',
+        center: polar(0, 0, D, 315),
+        radius: R,
+        slotAnglesDeg: [315, 27, 99, 171, 243],
+      },
+    ],
+    buildClearZones: (rings) => [{ ringId: 0, slots: rings[0].slots, mode: 'all' }],
+  });
+}
+
+// ============================================================================
+// 5. Quad Flower (4 Petal Rings + 4-Slot Golden Center · 12 Slots · Match-4)
+// ============================================================================
+function buildQuadFlower() {
+  const R = 1.38;
+  const rc = 1.42;
+  const D = rc + R; // Exact tangent contact with the 4-slot golden center ring
+
+  const rawRings = [
+    {
+      name: 'Golden Quad Core',
+      isCenter: true,
+      center: { x: 0, y: 0 },
+      radius: rc,
+      tubeRadius: 0.072,
+      slotAnglesDeg: [0, 90, 180, 270],
+    },
+  ];
+
+  for (let k = 0; k < 4; k++) {
+    const base = k * 90;
+    // 3 evenly spaced slots per petal ring (120°): 1 shared with center (base + 180) + 2 outer
+    // Total unique slots = 4 center + 4 * 2 outer = 12 slots (3 colors × 4 orbs)
+    rawRings.push({
+      name: `Petal Ring ${k + 1}`,
+      center: polar(0, 0, D, base),
+      radius: R,
+      tubeRadius: 0.056,
+      slotAnglesDeg: [base + 180, base + 300, base + 60],
+    });
+  }
+
+  return compileMap({
+    id: 'quad_flower',
+    name: 'Quad Flower',
+    shortName: 'Quad Flower',
+    badge: '12 Slots · 3 Colors · Match-4',
+    hint: 'Match ALL 4 same-colored orbs around the golden center ring to clear!',
+    colorCount: 3,
+    orbsPerColor: 4,
+    orbRadius: 0.33,
+    rawRings,
+    buildClearZones: (rings) => [{ ringId: 0, slots: rings[0].slots, mode: 'all' }],
+  });
+}
+
+// ============================================================================
+// 6. Hex Flower (Boss Map · 6 Outer Rings + 6-Slot Golden Center · Match-6)
+// ============================================================================
+function buildHexFlower() {
+  const R = 1.18;
+  const D = 2.45 * R;
+  const rc = D - R;
+
+  const rawRings = [
+    {
+      name: 'Golden Hex Core',
+      isCenter: true,
+      center: { x: 0, y: 0 },
+      radius: rc,
+      tubeRadius: 0.072,
+      slotAnglesDeg: [0, 60, 120, 180, 240, 300],
+    },
+  ];
+
+  for (let k = 0; k < 6; k++) {
+    const base = k * 60;
+    // 3 slots per petal ring (120°): 1 shared with center ring (base + 180) + 2 outer slots
+    // Total unique slots = 6 center + 6 * 2 outer = 18 slots (3 colors × 6 orbs)
+    rawRings.push({
+      name: `Petal Ring ${k + 1}`,
+      center: polar(0, 0, D, base),
+      radius: R,
+      tubeRadius: 0.052,
+      slotAnglesDeg: [base + 180, base + 300, base + 60],
+    });
+  }
+
+  return compileMap({
+    id: 'hex6',
+    name: 'Hex Flower',
+    shortName: 'Hex Boss',
+    badge: '18 Slots · 3 Colors · Match-6',
+    hint: 'Match ALL 6 same-colored orbs around the golden center ring to clear!',
+    colorCount: 3,
+    orbsPerColor: 6,
+    orbRadius: 0.29,
+    rawRings,
+    buildClearZones: (rings) => [{ ringId: 0, slots: rings[0].slots, mode: 'all' }],
+  });
+}
+
+const MAP_LIST = [
+  buildTri5(),
+  buildTri6(),
+  buildTwinCore(),
+  buildQuad4(),
+  buildQuadFlower(),
+  buildHexFlower(),
+];
+
+function getMapById(id) {
+  return MAP_LIST.find((m) => m.id === id) || MAP_LIST[0];
+}
+
+// ==========================================================================
+// MODULE: puzzle.js
+// ==========================================================================
+/**
+ * Map-agnostic puzzle state & rule engine.
+ * Supports:
+ *  - Any number of slots & rotatable rings (5-slot, 6-slot, 4-slot, 3-slot)
+ *  - Single or multiple clear zones (Twin Core Double Clear!)
+ *  - Match-3, Match-4 ('all'), and 3-consecutive ('consecutive3' on 6-slot Hex Core)
+ *  - Optional empty starting hub slots (Twin Core)
+ *  - Full Undo history stack
+ */
+class PuzzleState {
+  constructor(mapConfig) {
+    this.map = mapConfig;
+    this.level = 1;
+    this.moves = 0;
+    this.slots = [];
+    this.clearedColors = new Set();
+    this.history = [];
+    this.initialSnapshot = null;
+  }
+
+  setMap(mapConfig, levelNumber = 1) {
+    this.map = mapConfig;
+    this.loadLevel(levelNumber);
+  }
+
+  loadLevel(levelNumber) {
+    this.level = levelNumber;
+    this.moves = 0;
+    this.clearedColors = new Set();
+    this.history = [];
+
+    const emptySet = new Set(this.map.emptyStartSlots);
+
+    if (levelNumber === 1 && this.map.level1Layout) {
+      this.slots = this.map.level1Layout.map((color, idx) =>
+        color === null ? null : { id: idx, color }
+      );
+    } else {
+      const colorPool = [];
+      for (let c = 0; c < this.map.colorCount; c++) {
+        for (let k = 0; k < this.map.orbsPerColor; k++) {
+          colorPool.push(c);
+        }
+      }
+
+      const layout = this._generateShuffledLayout(
+        colorPool,
+        emptySet,
+        levelNumber,
+        this.map.id
+      );
+      let nextId = 0;
+      this.slots = layout.map((color) =>
+        color === null ? null : { id: nextId++, color }
+      );
+    }
+
+    this.initialSnapshot = this._cloneSlots(this.slots);
+  }
+
+  restartLevel() {
+    if (!this.initialSnapshot) return;
+    this.moves = 0;
+    this.clearedColors = new Set();
+    this.history = [];
+    this.slots = this._cloneSlots(this.initialSnapshot);
+  }
+
+  _hashString(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  _generateShuffledLayout(colorPool, emptySet, levelNumber, mapId) {
+    let s = (this._hashString(mapId) ^ (levelNumber * 2654435761)) >>> 0;
+    const rand = () => {
+      s |= 0;
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    const numSlots = this.map.numSlots;
+    const pool = [...colorPool];
+
+    for (let attempt = 0; attempt < 60; attempt++) {
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      const candidate = new Array(numSlots).fill(null);
+      let p = 0;
+      for (let i = 0; i < numSlots; i++) {
+        if (!emptySet.has(i) && p < pool.length) {
+          candidate[i] = pool[p++];
+        }
+      }
+
+      // Ensure no clear zone starts already solved
+      const mockSlots = candidate.map((c, idx) => (c === null ? null : { id: idx, color: c }));
+      if (this._findClears(mockSlots).length === 0) {
+        return candidate;
+      }
+    }
+
+    const fallback = new Array(numSlots).fill(null);
+    let p = 0;
+    for (let i = 0; i < numSlots; i++) {
+      if (!emptySet.has(i)) fallback[i] = pool[p++];
+    }
+    return fallback;
+  }
+
+  /**
+   * Inspect all clear zones on `slots` and return an array of clear events:
+   *   [{ zoneIndex, ringId, color, slotIndices, orbIds }]
+   */
+  _findClears(slots) {
+    const clears = [];
+    const consumedSlots = new Set();
+
+    this.map.clearZones.forEach((zone, zoneIndex) => {
+      if (zone.mode === 'all') {
+        const orbs = zone.slots.map((idx) => slots[idx]);
+        if (orbs.every((o) => o !== null)) {
+          const c0 = orbs[0].color;
+          if (orbs.every((o) => o.color === c0)) {
+            clears.push({
+              zoneIndex,
+              ringId: zone.ringId,
+              color: c0,
+              slotIndices: [...zone.slots],
+              orbIds: orbs.map((o) => o.id),
+            });
+            zone.slots.forEach((idx) => consumedSlots.add(idx));
+          }
+        }
+      } else if (zone.mode === 'consecutive3') {
+        const n = zone.slots.length;
+        // Scan for runs of 3 consecutive identical non-null orbs on the cyclic ring
+        for (let start = 0; start < n; start++) {
+          const idxs = [
+            zone.slots[start],
+            zone.slots[(start + 1) % n],
+            zone.slots[(start + 2) % n],
+          ];
+          if (idxs.some((idx) => consumedSlots.has(idx))) continue;
+          const orbs = idxs.map((idx) => slots[idx]);
+          if (
+            orbs[0] &&
+            orbs[1] &&
+            orbs[2] &&
+            orbs[0].color === orbs[1].color &&
+            orbs[1].color === orbs[2].color
+          ) {
+            clears.push({
+              zoneIndex,
+              ringId: zone.ringId,
+              color: orbs[0].color,
+              slotIndices: idxs,
+              orbIds: orbs.map((o) => o.id),
+            });
+            idxs.forEach((idx) => consumedSlots.add(idx));
+          }
+        }
+      }
+    });
+
+    return clears;
+  }
+
+  /**
+   * Rotate `ringId` by `steps` (+ = CCW, - = CW).
+   * Returns { changed, clears, isWin }.
+   */
+  rotateRing(ringId, steps) {
+    const ring = this.map.rings[ringId];
+    const n = ring.slots.length;
+    const normSteps = ((steps % n) + n) % n;
+    if (normSteps === 0) {
+      return { changed: false, clears: [], isWin: false };
+    }
+
+    this.history.push({
+      slots: this._cloneSlots(this.slots),
+      moves: this.moves,
+      clearedColors: new Set(this.clearedColors),
+    });
+
+    const oldValues = ring.slots.map((slotIdx) => this.slots[slotIdx]);
+    for (let i = 0; i < n; i++) {
+      const targetSlot = ring.slots[(i + normSteps) % n];
+      this.slots[targetSlot] = oldValues[i];
+    }
+
+    this.moves += 1;
+
+    const clears = this._findClears(this.slots);
+    for (const clr of clears) {
+      for (const slotIdx of clr.slotIndices) {
+        this.slots[slotIdx] = null;
+      }
+      // Mark color as fully cleared if no orbs of that color remain on the board
+      const anyRemaining = this.slots.some((o) => o !== null && o.color === clr.color);
+      if (!anyRemaining) {
+        this.clearedColors.add(clr.color);
+      }
+    }
+
+    const isWin = this.slots.every((s) => s === null);
+    return { changed: true, clears, isWin };
+  }
+
+  /**
+   * For a given clearZone index, returns how close it is to matching (0..1)
+   * to drive the subtle golden glow pulse intensity.
+   */
+  getZoneUrgency(zoneIndex) {
+    const zone = this.map.clearZones[zoneIndex];
+    if (!zone) return 0;
+
+    if (zone.mode === 'all') {
+      const counts = new Map();
+      let max = 0;
+      for (const idx of zone.slots) {
+        const orb = this.slots[idx];
+        if (!orb) continue;
+        const c = (counts.get(orb.color) || 0) + 1;
+        counts.set(orb.color, c);
+        if (c > max) max = c;
+      }
+      return max >= zone.slots.length - 1 ? 1 : 0;
+    }
+
+    // consecutive3: check if any 2 adjacent slots share a color
+    const n = zone.slots.length;
+    for (let i = 0; i < n; i++) {
+      const a = this.slots[zone.slots[i]];
+      const b = this.slots[zone.slots[(i + 1) % n]];
+      if (a && b && a.color === b.color) return 1;
+    }
+    return 0;
+  }
+
+  canUndo() {
+    return this.history.length > 0;
+  }
+
+  undo() {
+    if (!this.canUndo()) return false;
+    const prev = this.history.pop();
+    this.slots = prev.slots;
+    this.moves = prev.moves;
+    this.clearedColors = prev.clearedColors;
+    return true;
+  }
+
+  _cloneSlots(slots) {
+    return slots.map((orb) => (orb ? { ...orb } : null));
+  }
+}
+
+// ==========================================================================
+// MODULE: audio.js
+// ==========================================================================
+/**
+ * Lightweight procedural Web Audio synthesizer for tactile puzzle feedback.
+ * No external audio files needed; unlocks cleanly on first user gesture.
+ */
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+  }
+
+  _ensureContext() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  playTick() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.035);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.045);
+  }
+
+  playSnap() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(620, now + 0.06);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  playClear() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 E5 G5 C6
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.12, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.38);
+    });
+  }
+
+  playWin() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.07;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.11, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.58);
+    });
+  }
+
+  playUndo() {
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(260, now + 0.09);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+}
+
+const sound = new SoundEngine();
+
+// ==========================================================================
+// MODULE: main.js
+// ==========================================================================
+// ============================================================================
+// DOM References
+// ============================================================================
+const container = document.getElementById('canvas-container');
+const levelLabelEl = document.getElementById('level-label');
+const mapBadgeEl = document.getElementById('map-badge');
+const movesCountEl = document.getElementById('moves-count');
+const btnUndo = document.getElementById('btn-undo');
+const btnRestart = document.getElementById('btn-restart');
+const mapSelectorEl = document.getElementById('map-selector');
+const hintBannerEl = document.getElementById('hint-banner');
+const colorPipsEl = document.getElementById('color-pips');
+const winModalEl = document.getElementById('win-modal');
+const winTitleEl = document.getElementById('win-title');
+const winMovesEl = document.getElementById('win-moves');
+const btnReplay = document.getElementById('btn-replay');
+const btnNextLevel = document.getElementById('btn-next-level');
+
+// ============================================================================
+// Three.js Renderer, Scene, Camera, Lighting
+// ============================================================================
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  alpha: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+pmremGenerator.dispose();
+
+scene.add(new THREE.AmbientLight(0xc8d8ff, 0.45));
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
+keyLight.position.set(-4, 7, 10);
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight(0x7ab4ff, 0.9);
+rimLight.position.set(6, -5, 4);
+scene.add(rimLight);
+
+const centerGlowLight = new THREE.PointLight(0xffd778, 2.2, 8.5, 1.5);
+centerGlowLight.position.set(0, 0, 1.6);
+scene.add(centerGlowLight);
+
+// ============================================================================
+// Procedural Glow Textures
+// ============================================================================
+function createRadialGlowTexture(innerRgba, midRgba, outerRgba) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, innerRgba);
+  g.addColorStop(0.45, midRgba);
+  g.addColorStop(1, outerRgba);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createRingHaloTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const half = size / 2;
+  const g = ctx.createRadialGradient(half, half, half * 0.42, half, half, half * 0.96);
+  g.addColorStop(0.0, 'rgba(255, 224, 130, 0.0)');
+  g.addColorStop(0.36, 'rgba(255, 224, 130, 0.14)');
+  g.addColorStop(0.54, 'rgba(255, 232, 160, 0.55)');
+  g.addColorStop(0.72, 'rgba(255, 212, 110, 0.16)');
+  g.addColorStop(1.0, 'rgba(255, 200, 90, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const sparkTexture = createRadialGlowTexture(
+  'rgba(255,255,255,1)',
+  'rgba(255,255,255,0.55)',
+  'rgba(255,255,255,0)'
+);
+const centerHaloTexture = createRingHaloTexture();
+
+// ============================================================================
+// Shared Materials
+// ============================================================================
+const silverRingMat = new THREE.MeshStandardMaterial({
+  color: 0xdbe6f6,
+  metalness: 0.72,
+  roughness: 0.24,
+  emissive: 0x1e2c44,
+  emissiveIntensity: 0.35,
+});
+
+const secondaryRingMat = new THREE.MeshStandardMaterial({
+  color: 0x9cd8ff,
+  metalness: 0.58,
+  roughness: 0.24,
+  emissive: 0x15406b,
+  emissiveIntensity: 0.55,
+});
+
+const goldenRingMat = new THREE.MeshStandardMaterial({
+  color: 0xfff0c2,
+  metalness: 0.45,
+  roughness: 0.18,
+  emissive: 0xffc656,
+  emissiveIntensity: 0.85,
+});
+
+const orbMaterials = ORB_COLORS.map(
+  (c) =>
+    new THREE.MeshPhysicalMaterial({
+      color: c.hex,
+      emissive: c.emissive,
+      emissiveIntensity: 0.32,
+      roughness: 0.14,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 0.55,
+      reflectivity: 0.9,
+    })
+);
+
+// ============================================================================
+// Dynamic Board Groups & State
+// ============================================================================
+let currentMap = MAP_LIST[0];
+const puzzle = new PuzzleState(currentMap);
+
+const boardGroup = new THREE.Group();
+scene.add(boardGroup);
+
+const structureGroup = new THREE.Group();
+const orbsGroup = new THREE.Group();
+const vfxGroup = new THREE.Group();
+boardGroup.add(structureGroup, orbsGroup, vfxGroup);
+
+let ringHighlightMeshes = [];
+let coreHaloEntries = []; // [{ zoneIndex, plane }]
+let tutorialArrowGroup = null;
+let currentOrbGeometry = null;
+const orbMap = new Map(); // orbId -> THREE.Mesh
+
+const activeBursts = [];
+const activeShockwaves = [];
+const clearingOrbs = [];
+
+function disposeGroup(group) {
+  while (group.children.length > 0) {
+    const child = group.children[0];
+    group.remove(child);
+    child.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else if (
+          obj.material !== silverRingMat &&
+          obj.material !== secondaryRingMat &&
+          obj.material !== goldenRingMat &&
+          !orbMaterials.includes(obj.material)
+        ) {
+          obj.material.dispose();
+        }
+      }
+    });
+  }
+}
+
+function updateCameraFraming() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+
+  const b = currentMap.bounds;
+  // Extra vertical padding to clear top HUD + Map Selector + bottom HUD cleanly
+  const padY = Math.max(2.15, b.halfHeight * 0.44);
+  const padX = Math.max(1.15, b.halfWidth * 0.28);
+
+  const vFovRad = THREE.MathUtils.degToRad(camera.fov);
+  const distForHeight = (b.halfHeight + padY) / Math.tan(vFovRad / 2);
+  const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * camera.aspect);
+  const distForWidth = (b.halfWidth + padX) / Math.tan(hFovRad / 2);
+
+  // Slight upward camera offset shifts the board slightly lower so top HUD + Map Selector never crowd it
+  const offsetY = 0.24;
+  camera.position.set(b.centerX, b.centerY + offsetY, Math.max(distForHeight, distForWidth, 12.8));
+  camera.lookAt(b.centerX, b.centerY + offsetY, 0);
+}
+
+function buildBoardStructure(map) {
+  disposeGroup(structureGroup);
+  disposeGroup(vfxGroup);
+  activeBursts.length = 0;
+  activeShockwaves.length = 0;
+  clearingOrbs.length = 0;
+  ringHighlightMeshes = [];
+  coreHaloEntries = [];
+  tutorialArrowGroup = null;
+
+  if (currentOrbGeometry) currentOrbGeometry.dispose();
+  currentOrbGeometry = new THREE.SphereGeometry(map.orbRadius, 36, 28);
+
+  // Clear-zone slot lookup for golden socket styling
+  const clearZoneSlotSet = new Set();
+  for (const z of map.clearZones) {
+    z.slots.forEach((idx) => clearZoneSlotSet.add(idx));
+  }
+
+  // 1. Rings + interactive highlights
+  for (const ring of map.rings) {
+    const geo = new THREE.TorusGeometry(ring.radius, ring.tubeRadius, 24, 96);
+    const mat = ring.isCenter
+      ? goldenRingMat
+      : ring.isSecondaryRing
+      ? secondaryRingMat
+      : silverRingMat;
+    const zPos = ring.isCenter ? 0.045 : ring.isSecondaryRing ? 0.025 : 0;
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(ring.center.x, ring.center.y, zPos);
+    structureGroup.add(mesh);
+
+    const hlGeo = new THREE.TorusGeometry(ring.radius, ring.tubeRadius * 1.95, 16, 96);
+    const hlMat = new THREE.MeshBasicMaterial({
+      color: ring.isCenter ? 0xffe08a : 0x7ad4ff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const hlMesh = new THREE.Mesh(hlGeo, hlMat);
+    hlMesh.position.set(ring.center.x, ring.center.y, zPos - 0.015);
+    structureGroup.add(hlMesh);
+    ringHighlightMeshes.push(hlMesh);
+  }
+
+  // 2. Golden glow halos behind each clear-zone ring
+  map.clearZones.forEach((zone, zoneIndex) => {
+    const ring = map.rings[zone.ringId];
+    const haloSize = ring.radius * 2.95;
+    const plane = new THREE.Mesh(
+      new THREE.PlaneGeometry(haloSize, haloSize),
+      new THREE.MeshBasicMaterial({
+        map: centerHaloTexture,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    plane.position.set(ring.center.x, ring.center.y, -0.06);
+    structureGroup.add(plane);
+    coreHaloEntries.push({ zoneIndex, plane });
+  });
+
+  // 3. Empty-slot sockets for all unique slots
+  const sockR = map.orbRadius * 0.45;
+  const sockOuterGeo = new THREE.RingGeometry(sockR * 0.68, sockR, 28);
+  const sockInnerGeo = new THREE.CircleGeometry(sockR * 0.68, 24);
+  const sockInnerMat = new THREE.MeshBasicMaterial({
+    color: 0x101829,
+    transparent: true,
+    opacity: 0.8,
+  });
+
+  for (let i = 0; i < map.numSlots; i++) {
+    const pos = map.slotPositions[i];
+    const isClearSlot = clearZoneSlotSet.has(i);
+    const g = new THREE.Group();
+    g.position.set(pos.x, pos.y, isClearSlot ? 0.068 : 0.025);
+
+    const outer = new THREE.Mesh(
+      sockOuterGeo,
+      new THREE.MeshBasicMaterial({
+        color: isClearSlot ? 0xffdf85 : 0x7e94b8,
+        transparent: true,
+        opacity: isClearSlot ? 0.62 : 0.42,
+        side: THREE.DoubleSide,
+      })
+    );
+    const inner = new THREE.Mesh(sockInnerGeo, sockInnerMat);
+    inner.position.z = -0.004;
+    g.add(inner, outer);
+    structureGroup.add(g);
+  }
+
+  // 4. Tutorial arrow on Classic Tri-5 Level 1
+  if (map.hasTutorialArrow) {
+    tutorialArrowGroup = new THREE.Group();
+    const brRing = map.rings[3]; // Bottom-Right Ring in Tri-5
+    const arcRadius = brRing.radius + 0.46;
+    const startAngle = THREE.MathUtils.degToRad(-28);
+    const endAngle = THREE.MathUtils.degToRad(58);
+    const pts = [];
+    for (let i = 0; i <= 36; i++) {
+      const a = THREE.MathUtils.lerp(startAngle, endAngle, i / 36);
+      pts.push(
+        new THREE.Vector3(
+          brRing.center.x + arcRadius * Math.cos(a),
+          brRing.center.y + arcRadius * Math.sin(a),
+          0.08
+        )
+      );
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const arrowMat = new THREE.MeshBasicMaterial({
+      color: 0xdff4ff,
+      transparent: true,
+      opacity: 0.85,
+    });
+    tutorialArrowGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.035, 10, false), arrowMat));
+
+    const tipPos = pts[pts.length - 1];
+    const prevPos = pts[pts.length - 2];
+    const tangent = new THREE.Vector3().subVectors(tipPos, prevPos).normalize();
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.125, 0.28, 14), arrowMat);
+    cone.position.copy(tipPos);
+    cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+    tutorialArrowGroup.add(cone);
+
+    structureGroup.add(tutorialArrowGroup);
+  }
+
+  updateCameraFraming();
+}
+
+function rebuildOrbMeshes() {
+  for (const mesh of orbMap.values()) {
+    orbsGroup.remove(mesh);
+  }
+  orbMap.clear();
+
+  for (let slotIdx = 0; slotIdx < currentMap.numSlots; slotIdx++) {
+    const orb = puzzle.slots[slotIdx];
+    if (!orb) continue;
+    const mesh = new THREE.Mesh(currentOrbGeometry, orbMaterials[orb.color]);
+    const pos = currentMap.slotPositions[slotIdx];
+    mesh.position.set(pos.x, pos.y, 0.12);
+    mesh.scale.setScalar(1);
+    mesh.userData = { orbId: orb.id, color: orb.color };
+    orbsGroup.add(mesh);
+    orbMap.set(orb.id, mesh);
+  }
+}
+
+function syncOrbsToSlotsImmediate() {
+  const activeIds = new Set();
+  for (let slotIdx = 0; slotIdx < currentMap.numSlots; slotIdx++) {
+    const orb = puzzle.slots[slotIdx];
+    if (!orb) continue;
+    activeIds.add(orb.id);
+
+    let mesh = orbMap.get(orb.id);
+    if (!mesh) {
+      mesh = new THREE.Mesh(currentOrbGeometry, orbMaterials[orb.color]);
+      mesh.userData = { orbId: orb.id, color: orb.color };
+      orbsGroup.add(mesh);
+      orbMap.set(orb.id, mesh);
+    }
+    const pos = currentMap.slotPositions[slotIdx];
+    mesh.position.set(pos.x, pos.y, 0.12);
+    mesh.scale.setScalar(1);
+    mesh.visible = true;
+  }
+
+  for (const [id, mesh] of orbMap.entries()) {
+    if (!activeIds.has(id)) {
+      orbsGroup.remove(mesh);
+      orbMap.delete(id);
+    }
+  }
+}
+
+// ============================================================================
+// VFX: Match Clear Particle Bursts & Shockwaves
+// ============================================================================
+function spawnClearVFX(clearEvent) {
+  const colorHex = ORB_COLORS[clearEvent.color].hex;
+  const now = performance.now();
+
+  for (const id of clearEvent.orbIds) {
+    const mesh = orbMap.get(id);
+    if (!mesh) continue;
+    orbMap.delete(id);
+    clearingOrbs.push({ mesh, startTime: now, duration: 280 });
+
+    const count = 16;
+    const positions = new Float32Array(count * 3);
+    const velocities = [];
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = mesh.position.x;
+      positions[i * 3 + 1] = mesh.position.y;
+      positions[i * 3 + 2] = mesh.position.z + 0.15;
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+      const speed = 1.6 + Math.random() * 2.4;
+      velocities.push(
+        new THREE.Vector3(Math.cos(angle) * speed, Math.sin(angle) * speed, (Math.random() - 0.2) * 1.1)
+      );
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: colorHex,
+      map: sparkTexture,
+      size: 0.4,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const points = new THREE.Points(geo, mat);
+    vfxGroup.add(points);
+    activeBursts.push({ points, velocities, startTime: now, duration: 600 });
+  }
+
+  const ring = currentMap.rings[clearEvent.ringId];
+  const swGeo = new THREE.RingGeometry(ring.radius * 0.9, ring.radius * 1.08, 64);
+  const swMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const swMesh = new THREE.Mesh(swGeo, swMat);
+  swMesh.position.set(ring.center.x, ring.center.y, 0.14);
+  vfxGroup.add(swMesh);
+  activeShockwaves.push({ mesh: swMesh, startTime: now, duration: 480 });
+}
+
+// ============================================================================
+// Map Selector & Dynamic HUD
+// ============================================================================
+let showTutorialArrow = true;
+
+function buildMapSelectorUI() {
+  mapSelectorEl.innerHTML = '';
+  for (const m of MAP_LIST) {
+    const btn = document.createElement('button');
+    btn.className = 'map-tab';
+    btn.dataset.mapId = m.id;
+    btn.textContent = m.shortName;
+    btn.title = `${m.name} (${m.badge})`;
+    btn.addEventListener('click', () => selectMap(m.id));
+    mapSelectorEl.appendChild(btn);
+  }
+}
+
+function buildColorPipsUI(colorCount) {
+  colorPipsEl.innerHTML = '';
+  for (let c = 0; c < colorCount; c++) {
+    const pip = document.createElement('div');
+    pip.className = 'pip';
+    pip.dataset.color = String(c);
+    pip.title = ORB_COLORS[c].name;
+    colorPipsEl.appendChild(pip);
+  }
+}
+
+function updateHUD() {
+  levelLabelEl.textContent = `LEVEL ${puzzle.level}`;
+  mapBadgeEl.textContent = currentMap.badge;
+  movesCountEl.textContent = String(puzzle.moves);
+  btnUndo.disabled = !puzzle.canUndo();
+
+  // Active map tab
+  mapSelectorEl.querySelectorAll('.map-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.mapId === currentMap.id);
+  });
+
+  // Color pips
+  colorPipsEl.querySelectorAll('.pip').forEach((pip) => {
+    const colorId = Number(pip.dataset.color);
+    pip.classList.toggle('cleared', puzzle.clearedColors.has(colorId));
+  });
+
+  hintBannerEl.textContent = currentMap.hint;
+  if (puzzle.moves > 0) {
+    showTutorialArrow = false;
+    hintBannerEl.classList.add('fade-out');
+  } else {
+    showTutorialArrow = currentMap.hasTutorialArrow && puzzle.level === 1;
+    hintBannerEl.classList.remove('fade-out');
+  }
+}
+
+function selectMap(mapId) {
+  const nextMap = getMapById(mapId);
+  currentMap = nextMap;
+  winModalEl.classList.add('hidden');
+  cancelSnapAnimation();
+  puzzle.setMap(currentMap, 1);
+  buildBoardStructure(currentMap);
+  buildColorPipsUI(currentMap.colorCount);
+  rebuildOrbMeshes();
+  updateHUD();
+  sound.playSnap();
+}
+
+function startLevel(levelNum) {
+  winModalEl.classList.add('hidden');
+  cancelSnapAnimation();
+  puzzle.loadLevel(levelNum);
+  rebuildOrbMeshes();
+  updateHUD();
+}
+
+function restartCurrentLevel() {
+  winModalEl.classList.add('hidden');
+  cancelSnapAnimation();
+  puzzle.restartLevel();
+  rebuildOrbMeshes();
+  updateHUD();
+  sound.playUndo();
+}
+
+function performUndo() {
+  if (isBusy()) return;
+  if (!puzzle.undo()) return;
+  winModalEl.classList.add('hidden');
+  syncOrbsToSlotsImmediate();
+  updateHUD();
+  sound.playUndo();
+}
+
+btnUndo.addEventListener('click', performUndo);
+btnRestart.addEventListener('click', restartCurrentLevel);
+btnReplay.addEventListener('click', restartCurrentLevel);
+btnNextLevel.addEventListener('click', () => startLevel(puzzle.level + 1));
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'z' || e.key === 'Z') {
+    performUndo();
+  } else if (e.key === 'r' || e.key === 'R') {
+    restartCurrentLevel();
+  }
+});
+
+// ============================================================================
+// Pointer Interaction: Smart Multi-Ring Disambiguation + Drag + Snap
+// ============================================================================
+const raycaster = new THREE.Raycaster();
+const boardPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+const pointerNDC = new THREE.Vector2();
+const planeHit = new THREE.Vector3();
+
+function getWorldPoint(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  raycaster.ray.intersectPlane(boardPlane, planeHit);
+  return { x: planeHit.x, y: planeHit.y };
+}
+
+function pickRingOrCandidates(pt) {
+  // 1. Direct slot / orb hit
+  const hitR = currentMap.orbRadius * 1.45;
+  for (let i = 0; i < currentMap.numSlots; i++) {
+    const sp = currentMap.slotPositions[i];
+    if (Math.hypot(pt.x - sp.x, pt.y - sp.y) <= hitR) {
+      const owners = currentMap.rings.filter((r) => r.slots.includes(i)).map((r) => r.id);
+      if (owners.length === 1) {
+        return { ringId: owners[0], candidates: owners, anchorPt: pt };
+      }
+      if (owners.length > 1) {
+        return { ringId: null, candidates: owners, anchorPt: pt };
+      }
+    }
+  }
+
+  // 2. Closest ring circumference
+  let bestRingId = null;
+  let bestErr = 0.56;
+  for (const ring of currentMap.rings) {
+    const dist = Math.hypot(pt.x - ring.center.x, pt.y - ring.center.y);
+    const err = Math.abs(dist - ring.radius);
+    const weightedErr = ring.isCenter ? err * 0.85 : err;
+    if (weightedErr < bestErr) {
+      bestErr = weightedErr;
+      bestRingId = ring.id;
+    }
+  }
+
+  if (bestRingId !== null) {
+    return { ringId: bestRingId, candidates: [bestRingId], anchorPt: pt };
+  }
+
+  // 3. Open interior of any clear-zone center ring
+  for (const z of currentMap.clearZones) {
+    const ring = currentMap.rings[z.ringId];
+    if (Math.hypot(pt.x - ring.center.x, pt.y - ring.center.y) < ring.radius * 0.88) {
+      return { ringId: ring.id, candidates: [ring.id], anchorPt: pt };
+    }
+  }
+
+  return null;
+}
+
+function positionRingOrbsAtAngle(ringId, deltaRad, liftZ = 0.12) {
+  const ring = currentMap.rings[ringId];
+  for (let i = 0; i < ring.slots.length; i++) {
+    const slotIdx = ring.slots[i];
+    const orb = puzzle.slots[slotIdx];
+    if (!orb) continue;
+    const mesh = orbMap.get(orb.id);
+    if (!mesh) continue;
+
+    const baseRad = THREE.MathUtils.degToRad(ring.slotAnglesDeg[i]);
+    const angle = baseRad + deltaRad;
+    mesh.position.set(
+      ring.center.x + ring.radius * Math.cos(angle),
+      ring.center.y + ring.radius * Math.sin(angle),
+      0.12 + liftZ
+    );
+  }
+}
+
+function normalizeDeltaAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+let hoveredRingId = null;
+let dragState = null;
+let snapAnim = null;
+let clearLockUntil = 0;
+
+function isBusy() {
+  return snapAnim !== null || performance.now() < clearLockUntil;
+}
+
+function cancelSnapAnimation() {
+  snapAnim = null;
+  dragState = null;
+  clearLockUntil = 0;
+  container.classList.remove('dragging');
+}
+
+function startSnapAnimation(ringId, fromAngle, steps) {
+  const ring = currentMap.rings[ringId];
+  const targetAngle = steps * ring.stepRad;
+  snapAnim = {
+    ringId,
+    fromAngle,
+    targetAngle,
+    steps,
+    startTime: performance.now(),
+    duration: Math.max(130, Math.min(230, Math.abs(targetAngle - fromAngle) * 260)),
+  };
+}
+
+function finishSnapAnimation(anim) {
+  const { ringId, steps } = anim;
+  snapAnim = null;
+
+  if (steps === 0) {
+    syncOrbsToSlotsImmediate();
+    return;
+  }
+
+  const result = puzzle.rotateRing(ringId, steps);
+  sound.playSnap();
+
+  if (result.clears.length > 0) {
+    // Place cleared orbs at their snapped slot positions before bursting
+    for (const clr of result.clears) {
+      for (let i = 0; i < clr.orbIds.length; i++) {
+        const mesh = orbMap.get(clr.orbIds[i]);
+        if (mesh) {
+          const p = currentMap.slotPositions[clr.slotIndices[i]];
+          mesh.position.set(p.x, p.y, 0.14);
+        }
+      }
+      spawnClearVFX(clr);
+    }
+    syncOrbsToSlotsImmediate();
+    sound.playClear();
+    clearLockUntil = performance.now() + 340;
+
+    if (result.isWin) {
+      setTimeout(() => {
+        sound.playWin();
+        winTitleEl.textContent = `${currentMap.name} · Level ${puzzle.level}`;
+        winMovesEl.textContent = String(puzzle.moves);
+        winModalEl.classList.remove('hidden');
+      }, 420);
+    }
+  } else {
+    syncOrbsToSlotsImmediate();
+  }
+
+  updateHUD();
+}
+
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (isBusy() || !winModalEl.classList.contains('hidden')) return;
+
+  const pt = getWorldPoint(e.clientX, e.clientY);
+  const pick = pickRingOrCandidates(pt);
+  if (!pick) return;
+
+  renderer.domElement.setPointerCapture(e.pointerId);
+  container.classList.add('dragging');
+
+  const initialAngle =
+    pick.ringId !== null
+      ? Math.atan2(
+          pt.y - currentMap.rings[pick.ringId].center.y,
+          pt.x - currentMap.rings[pick.ringId].center.x
+        )
+      : 0;
+
+  dragState = {
+    pointerId: e.pointerId,
+    button: e.button,
+    ringId: pick.ringId,
+    candidates: pick.candidates,
+    startPt: pt,
+    lastAngle: initialAngle,
+    totalAngle: 0,
+    lastStepRounded: 0,
+    movedDist: 0,
+  };
+});
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  const pt = getWorldPoint(e.clientX, e.clientY);
+
+  if (!dragState) {
+    if (!isBusy()) {
+      const pick = pickRingOrCandidates(pt);
+      hoveredRingId = pick ? pick.ringId : null;
+    }
+    return;
+  }
+
+  if (e.pointerId !== dragState.pointerId) return;
+
+  const dx = pt.x - dragState.startPt.x;
+  const dy = pt.y - dragState.startPt.y;
+  dragState.movedDist = Math.hypot(dx, dy);
+
+  if (dragState.ringId === null) {
+    if (dragState.movedDist < 0.13) return;
+    const dragDirX = dx / dragState.movedDist;
+    const dragDirY = dy / dragState.movedDist;
+
+    let bestId = dragState.candidates[0];
+    let bestAlign = -1;
+    for (const cid of dragState.candidates) {
+      const r = currentMap.rings[cid];
+      const rx = dragState.startPt.x - r.center.x;
+      const ry = dragState.startPt.y - r.center.y;
+      const rLen = Math.hypot(rx, ry) || 1;
+      const tx = -ry / rLen;
+      const ty = rx / rLen;
+      const align = Math.abs(dragDirX * tx + dragDirY * ty);
+      if (align > bestAlign) {
+        bestAlign = align;
+        bestId = cid;
+      }
+    }
+    dragState.ringId = bestId;
+    const ring = currentMap.rings[bestId];
+    dragState.lastAngle = Math.atan2(
+      dragState.startPt.y - ring.center.y,
+      dragState.startPt.x - ring.center.x
+    );
+  }
+
+  const ring = currentMap.rings[dragState.ringId];
+  const curAngle = Math.atan2(pt.y - ring.center.y, pt.x - ring.center.x);
+  const delta = normalizeDeltaAngle(curAngle - dragState.lastAngle);
+  dragState.lastAngle = curAngle;
+  dragState.totalAngle += delta;
+
+  positionRingOrbsAtAngle(dragState.ringId, dragState.totalAngle, 0.14);
+
+  const stepRounded = Math.round(dragState.totalAngle / ring.stepRad);
+  if (stepRounded !== dragState.lastStepRounded) {
+    dragState.lastStepRounded = stepRounded;
+    sound.playTick();
+  }
+});
+
+function handlePointerEnd(e) {
+  if (!dragState || e.pointerId !== dragState.pointerId) return;
+
+  const state = dragState;
+  dragState = null;
+  container.classList.remove('dragging');
+  try {
+    renderer.domElement.releasePointerCapture(e.pointerId);
+  } catch {
+    // Ignore if already released
+  }
+
+  // If tapped on a shared intersection without dragging, prefer a center/clear ring if present
+  let ringId = state.ringId;
+  if (ringId === null) {
+    const centerCandidate = state.candidates.find((id) => currentMap.rings[id].isCenter);
+    ringId = centerCandidate !== undefined ? centerCandidate : state.candidates[0];
+  }
+
+  const ring = currentMap.rings[ringId];
+  const wasQuickTap = state.movedDist < 0.15 && Math.abs(state.totalAngle) < 0.12;
+  const steps = wasQuickTap
+    ? state.button === 2
+      ? 1
+      : -1
+    : Math.round(state.totalAngle / ring.stepRad);
+
+  startSnapAnimation(ringId, state.totalAngle, steps);
+}
+
+renderer.domElement.addEventListener('pointerup', handlePointerEnd);
+renderer.domElement.addEventListener('pointercancel', handlePointerEnd);
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  updateCameraFraming();
+});
+
+// ============================================================================
+// Main Render & Animation Loop
+// ============================================================================
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const elapsed = clock.getElapsedTime();
+
+  // 1. Snap animation
+  if (snapAnim) {
+    const t = Math.min(1, (now - snapAnim.startTime) / snapAnim.duration);
+    const ease = 1 - Math.pow(1 - t, 3);
+    const currentAngle = THREE.MathUtils.lerp(snapAnim.fromAngle, snapAnim.targetAngle, ease);
+    positionRingOrbsAtAngle(snapAnim.ringId, currentAngle, 0.14 * (1 - ease));
+    if (t >= 1) {
+      finishSnapAnimation(snapAnim);
+    }
+  }
+
+  // 2. Ring hover / active highlights
+  const activeRingId = dragState?.ringId ?? snapAnim?.ringId ?? hoveredRingId;
+  for (let i = 0; i < ringHighlightMeshes.length; i++) {
+    const mat = ringHighlightMeshes[i].material;
+    const targetOpacity = dragState?.ringId === i ? 0.55 : activeRingId === i ? 0.28 : 0;
+    mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOpacity, 0.18);
+  }
+
+  // 3. Golden clear-zone halo pulses
+  let maxUrgency = 0;
+  for (const entry of coreHaloEntries) {
+    const urgency = puzzle.getZoneUrgency(entry.zoneIndex);
+    if (urgency > maxUrgency) maxUrgency = urgency;
+    const pulseSpeed = urgency ? 3.8 : 1.7;
+    const baseGlow = urgency ? 0.86 : 0.62;
+    entry.plane.material.opacity = baseGlow + Math.sin(elapsed * pulseSpeed) * 0.12;
+  }
+  centerGlowLight.intensity = maxUrgency ? 2.6 + Math.sin(elapsed * 3.8) * 0.4 : 2.0;
+
+  // 4. Tutorial arrow pulse
+  if (tutorialArrowGroup) {
+    tutorialArrowGroup.visible = showTutorialArrow && !dragState && !snapAnim;
+    if (tutorialArrowGroup.visible) {
+      const arrowAlpha = 0.55 + 0.35 * Math.sin(elapsed * 3.0);
+      tutorialArrowGroup.children.forEach((c) => {
+        c.material.opacity = arrowAlpha;
+      });
+    }
+  }
+
+  // 5. Clearing orbs pop-out
+  for (let i = clearingOrbs.length - 1; i >= 0; i--) {
+    const item = clearingOrbs[i];
+    const t = Math.min(1, (now - item.startTime) / item.duration);
+    const scale =
+      t < 0.35
+        ? THREE.MathUtils.lerp(1, 1.38, t / 0.35)
+        : THREE.MathUtils.lerp(1.38, 0.01, (t - 0.35) / 0.65);
+    item.mesh.scale.setScalar(Math.max(0.001, scale));
+    if (t >= 1) {
+      orbsGroup.remove(item.mesh);
+      clearingOrbs.splice(i, 1);
+    }
+  }
+
+  // 6. Particle bursts
+  for (let i = activeBursts.length - 1; i >= 0; i--) {
+    const b = activeBursts[i];
+    const t = Math.min(1, (now - b.startTime) / b.duration);
+    const posAttr = b.points.geometry.getAttribute('position');
+    const dt = 0.016;
+    for (let j = 0; j < b.velocities.length; j++) {
+      const v = b.velocities[j];
+      v.multiplyScalar(0.95);
+      posAttr.setXYZ(
+        j,
+        posAttr.getX(j) + v.x * dt,
+        posAttr.getY(j) + v.y * dt,
+        posAttr.getZ(j) + v.z * dt
+      );
+    }
+    posAttr.needsUpdate = true;
+    b.points.material.opacity = 1 - t * t;
+    if (t >= 1) {
+      vfxGroup.remove(b.points);
+      b.points.geometry.dispose();
+      b.points.material.dispose();
+      activeBursts.splice(i, 1);
+    }
+  }
+
+  // 7. Shockwaves
+  for (let i = activeShockwaves.length - 1; i >= 0; i--) {
+    const sw = activeShockwaves[i];
+    const t = Math.min(1, (now - sw.startTime) / sw.duration);
+    const ease = 1 - Math.pow(1 - t, 3);
+    sw.mesh.scale.setScalar(1 + ease * 1.15);
+    sw.mesh.material.opacity = (1 - t) * 0.85;
+    if (t >= 1) {
+      vfxGroup.remove(sw.mesh);
+      sw.mesh.geometry.dispose();
+      sw.mesh.material.dispose();
+      activeShockwaves.splice(i, 1);
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ============================================================================
+// Boot Game
+// ============================================================================
+buildMapSelectorUI();
+selectMap(MAP_LIST[0].id);
+animate();
+  </script>
+</body>
+</html>
